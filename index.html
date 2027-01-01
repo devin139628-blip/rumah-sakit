@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#080b0d">
+<link rel="manifest" href="manifest.webmanifest">
+<title>THE LAST PATIENT — Lite Demo</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050708;color:#e8ecee;font-family:system-ui,Arial;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}
+#title{position:absolute;top:12px;left:12px;font-size:12px;letter-spacing:2px;color:#cbd5d9;text-shadow:0 2px 5px #000}
+#objective{position:absolute;top:38px;left:12px;max-width:75%;font-size:12px;color:#d2d9dc;text-shadow:0 2px 5px #000}
+#hint{position:absolute;top:14px;right:12px;font-size:11px;color:#aab6bb;text-align:right}
+#message{position:absolute;left:50%;top:22%;transform:translateX(-50%);width:82%;text-align:center;font-size:14px;color:#f1f4f5;text-shadow:0 2px 8px #000;opacity:0;transition:opacity .2s}
+#cross{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border:1px solid #dce5e8;border-radius:50%;opacity:.75}
+#controls{position:absolute;inset:0;pointer-events:none}
+#joy{position:absolute;left:20px;bottom:24px;width:126px;height:126px;border-radius:50%;background:#dce7ec18;border:1px solid #dce7ec55;pointer-events:auto}
+#stick{position:absolute;left:38px;top:38px;width:50px;height:50px;border-radius:50%;background:#dce7ec55;border:1px solid #dce7ec88}
+#look{position:absolute;right:0;bottom:0;width:55%;height:58%;pointer-events:auto}
+.btn{position:absolute;right:18px;width:62px;height:62px;border-radius:50%;border:1px solid #dce7ec88;background:#10191dcc;color:#fff;font-size:11px;pointer-events:auto}
+#light{bottom:100px}#act{bottom:25px}#run{right:92px;bottom:25px;width:54px;height:54px}
+#status{position:absolute;right:14px;top:64px;font-size:11px;color:#d5dcdf;text-align:right;text-shadow:0 2px 5px #000}
+#start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(#05090bd9,#05090bf2);z-index:5;padding:24px}
+.panel{max-width:360px;text-align:center;border:1px solid #54636b88;background:#0b1114ee;padding:24px;border-radius:14px;box-shadow:0 15px 50px #000}
+.panel h1{font-size:21px;letter-spacing:2px;margin:0 0 8px}.panel p{font-size:13px;line-height:1.5;color:#b9c4c8}
+#play{padding:12px 26px;background:#d9e2e5;color:#101719;border:0;border-radius:8px;font-weight:700;font-size:14px}
+#small{font-size:10px;color:#819096;margin-top:12px}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div id="title">ST. AURELIA MEDICAL CENTER</div>
+ <div id="objective">Tujuan: Cari kartu akses di meja resepsionis.</div>
+ <div id="hint">GERAK: joystick<br>LIHAT: geser sisi kanan</div>
+ <div id="status">SENTER: ON<br>BATERAI: 100%</div>
+ <div id="message"></div><div id="cross"></div>
+</div>
+<div id="controls">
+ <div id="joy"><div id="stick"></div></div><div id="look"></div>
+ <button class="btn" id="light">SENTER</button>
+ <button class="btn" id="act">AMBIL</button>
+ <button class="btn" id="run">LARI</button>
+</div>
+<div id="start"><div class="panel">
+ <h1>THE LAST PATIENT</h1><div style="color:#8f9da3;font-size:11px;letter-spacing:3px">PART 1 · THE FORGOTTEN PLACE</div>
+ <p>St. Aurelia sudah lama ditutup. Temukan kartu akses di resepsionis, lalu cari jalan menuju ruang arsip. Jangan berisik.</p>
+ <button id="play">MULAI DEMO</button>
+ <div id="small">DEMO RINGAN · 3D LOW-POLY · ANDROID</div>
+ </div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const root=document.getElementById('game');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x080d10);scene.fog=new THREE.FogExp2(0x080d10,.035);
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.08,65);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'low-power'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=false;root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0x9aafbd,0x17191b,1.05));
+const ambient=new THREE.AmbientLight(0x6e7b83,.22);scene.add(ambient);
+const player=new THREE.Group();player.position.set(0,1.65,7);scene.add(player);player.add(camera);
+let yaw=0,pitch=0,hasKey=false,flash=true,battery=100,done=false,monsterActive=false,monsterDist=99;
+const flashlight=new THREE.SpotLight(0xe6f1ff,30,17,Math.PI/7,.45,1.5);flashlight.position.set(0,0,0);flashlight.target.position.set(0,0,-1);camera.add(flashlight,flashlight.target);
+const mat=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const wall=mat(0x536067),floor=mat(0x30383b),tile=mat(0x465157),dark=mat(0x151d21),metal=mat(0x68777d),paper=mat(0xb2aa8d),red=mat(0x572c2b),glass=mat(0x263b42);
+function box(x,y,z,sx,sy,sz,m){let o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);scene.add(o);return o}
+box(0,-.18,0,12,.35,30,floor);box(0,3.15,0,12,.25,30,dark);
+for(let z=-14;z<=14;z+=2.5){box(-6,1.5,z,.25,3,2.5,wall);box(6,1.5,z,.25,3,2.5,wall)}
+box(-3,1.5,-14,6,3,.25,wall);box(3,1.5,-14,6,3,.25,wall);
+for(let z=-12;z<14;z+=5){box(0,3.0,z,.12,.08,.12,metal);let lamp=new THREE.PointLight(0xb9d7e5,2.1,7);lamp.position.set(0,2.75,z);scene.add(lamp)}
+// reception desk and props
+box(-2.5,.65,4,3.2,1.3,.8,metal);box(-2.5,1.34,4,.8,.06,.35,dark);box(-3.2,1.42,4,.22,.1,.18,paper);
+box(-4.4,1.5,1.5,2.5,3,.15,wall);box(-4.4,2.0,1.40,1.5,.7,.05,dark);
+for(let z of [-4,-8,-11]){box(-2.7,.5,z,1.4,.12,2.0,metal);box(-2.7,1.0,z,1.4,.9,.12,dark)}
+// archive door
+const door=box(0,1.35,-13.8,1.8,2.7,.18,red);box(0,2.6,-13.68,.9,.12,.05,metal);
+box(0,1.0,-13.5,.2,.4,.1,metal);
+// scattered papers and bloodless warning sign
+box(2.8,.02,-5,1.2,.025,.8,paper);box(3.6,.02,-7,.8,.025,.5,paper);
+box(5.7,1.7,-10,.08,1.1,1.0,red);
+// monster silhouette
+const monster=new THREE.Group();scene.add(monster);monster.position.set(2,0,-9);
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.42,1.15,3,6),mat(0x171b1e));body.position.y=1.05;monster.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.34,7,6),mat(0x24292b));head.position.y=2.05;monster.add(head);
+const eyeMat=new THREE.MeshBasicMaterial({color:0xb52d28});
+for(let x of [-.13,.13]){let e=new THREE.Mesh(new THREE.SphereGeometry(.045,6,5),eyeMat);e.position.set(x,2.08,-.29);monster.add(e)}
+monster.visible=false;
+const keyObj=new THREE.Mesh(new THREE.BoxGeometry(.22,.04,.08),mat(0xd5b65e));keyObj.position.set(-2.5,1.48,4);scene.add(keyObj);
+let messageTimer;function msg(t){const el=document.getElementById('message');el.textContent=t;el.style.opacity=1;clearTimeout(messageTimer);messageTimer=setTimeout(()=>el.style.opacity=0,2400)}
+function objective(t){document.getElementById('objective').textContent='Tujuan: '+t}
+function interact(){if(done)return;let p=new THREE.Vector3();camera.getWorldDirection(p);let target=player.position.clone().add(p.multiplyScalar(2.1));
+ if(!hasKey&&target.distanceTo(keyObj.position)<2.2){hasKey=true;keyObj.visible=false;msg('Kartu akses ditemukan. Ada suara dari lorong...');objective('Periksa pintu ruang arsip di ujung lorong.');monster.visible=true;monsterActive=true;return}
+ if(hasKey&&Math.abs(player.position.z+13.8)<2.5&&Math.abs(player.position.x)<2){done=true;msg('Pintu arsip terbuka. DEMO SELESAI — bersambung...');objective('Kamu menemukan catatan: PATIENT 017 — ELENA COLE.');door.material=mat(0x283b36);return}
+ msg('Tidak ada yang bisa digunakan di sini.')}
+document.getElementById('act').onclick=interact;
+document.getElementById('light').onclick=()=>{flash=!flash;flashlight.visible=flash;document.getElementById('status').innerHTML='SENTER: '+(flash?'ON':'OFF')+'<br>BATERAI: '+Math.round(battery)+'%'}
+let moveX=0,moveY=0,lookTouch=null,run=false;const joy=document.getElementById('joy'),stick=document.getElementById('stick');
+joy.addEventListener('pointerdown',e=>{joy.setPointerCapture(e.pointerId);joy._id=e.pointerId;joy._cx=joy.getBoundingClientRect().left+63;joy._cy=joy.getBoundingClientRect().top+63;joy.onpointermove=ev=>{if(ev.pointerId!==joy._id)return;let dx=ev.clientX-joy._cx,dy=ev.clientY-joy._cy,l=Math.hypot(dx,dy),k=Math.min(1,52/(l||1));moveX=dx*k/52;moveY=dy*k/52;stick.style.transform=`translate(${moveX*38}px,${moveY*38}px)`};});
+joy.addEventListener('pointerup',()=>{moveX=moveY=0;stick.style.transform=''});
+const look=document.getElementById('look');look.addEventListener('pointerdown',e=>{look.setPointerCapture(e.pointerId);lookTouch={x:e.clientX,y:e.clientY,id:e.pointerId}});look.addEventListener('pointermove',e=>{if(!lookTouch||e.pointerId!==lookTouch.id)return;let dx=e.clientX-lookTouch.x,dy=e.clientY-lookTouch.y;yaw-=dx*.004;pitch=Math.max(-1.15,Math.min(1.15,pitch-dy*.004));lookTouch={x:e.clientX,y:e.clientY,id:e.pointerId}});look.addEventListener('pointerup',()=>lookTouch=null);
+document.getElementById('run').addEventListener('pointerdown',()=>run=true);document.getElementById('run').addEventListener('pointerup',()=>run=false);document.getElementById('run').addEventListener('pointercancel',()=>run=false);
+let keys={};addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;
+ let ax=moveX+(keys.d?1:0)-(keys.a?1:0), ay=moveY+(keys.s?1:0)-(keys.w?1:0);if(Math.hypot(ax,ay)>1){let l=Math.hypot(ax,ay);ax/=l;ay/=l}
+ let speed=(run||keys.shift?4.0:2.35)*dt;let forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));player.position.addScaledVector(right,ax*speed);player.position.addScaledVector(forward,-ay*speed);player.position.x=THREE.MathUtils.clamp(player.position.x,-5.2,5.2);player.position.z=THREE.MathUtils.clamp(player.position.z,-13,13);
+ if(flash){battery=Math.max(0,battery-dt*.13);if(battery<=0)flashlight.visible=false}
+ document.getElementById('status').innerHTML='SENTER: '+(flash&&battery>0?'ON':'OFF')+'<br>BATERAI: '+Math.round(battery)+'%';
+ if(monsterActive&&!done){let d=monster.position.distanceTo(player.position);monsterDist=d;monster.lookAt(player.position.x,0,player.position.z);if(d>1.6){let v=player.position.clone().sub(monster.position);v.y=0;v.normalize();monster.position.addScaledVector(v,dt*(d<6?1.7:.55))}if(d<2){msg('THE PATIENT MENEMUKANMU. Coba menjauh!');monster.position.set(2,0,-9);}}
+ renderer.render(scene,camera)}
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+document.getElementById('play').onclick=()=>{document.getElementById('start').style.display='none';msg('St. Aurelia Medical Center. Cari kartu akses.');};
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+animate();
+</script>
+</body></html>
